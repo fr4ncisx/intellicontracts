@@ -1,0 +1,92 @@
+name: Continuous Integration (IntelliContracts)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-quality-gate:
+    name: Backend (API) Quality Gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./intellicontracts-api
+
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Setup Bun Runtime
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Shared Schemas
+        run: bun --cwd ../packages/schemas build
+
+      - name: Generate Prisma Client
+        run: bunx prisma generate
+
+      - name: Static Type Check & Linting
+        run: bun run lint
+
+      - name: Security Vulnerability Audit
+        run: bun audit --audit-level=critical
+
+      - name: Execute Test Suite
+        run: bun test
+
+      - name: Compile Production Bundle
+        run: bun run build
+
+  frontend-quality-gate:
+    name: Frontend (Web) Quality Gate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./intellicontracts-web
+
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Setup Bun Runtime
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build Shared Schemas
+        run: bun --cwd ../packages/schemas build
+
+      - name: Static Type Check & Linting
+        run: bun run lint
+
+      - name: Security Vulnerability Audit
+        run: bun audit --audit-level=critical
+
+      - name: Execute Test Suite
+        run: bun test
+
+      - name: Compile Next.js Production Build
+        run: bun run build
+        env:
+          NODE_ENV: production
+
+      - name: Install Playwright Browsers
+        run: bunx playwright install --with-deps chromium
+
+      - name: Execute Playwright E2E Tests
+        run: bun run test:e2e
+
