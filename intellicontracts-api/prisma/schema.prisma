@@ -1,0 +1,132 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING_SIGNATURES
+  PARTIALLY_SIGNED
+  FULLY_SIGNED
+  EXPIRED
+  VOIDED
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum PartyRole {
+  ISSUER_FREELANCER
+  RECIPIENT_CLIENT
+}
+
+model User {
+  id                   String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email                String     @unique @db.VarChar(255)
+  passwordHash         String?    @map("password_hash") @db.VarChar(255)
+  googleId             String?    @unique @map("google_id") @db.VarChar(255)
+  fullName             String     @map("full_name") @db.VarChar(255)
+  role                 UserRole   @default(USER)
+  accountType          String?    @map("account_type") @db.VarChar(32)
+  taxId                String?    @map("tax_id") @db.VarChar(64)
+  companyName          String?    @map("company_name") @db.VarChar(255)
+  legalRepresentative  String?    @map("legal_representative") @db.VarChar(255)
+  country              String?    @map("country") @db.VarChar(100)
+  state                String?    @map("state") @db.VarChar(100)
+  city                 String?    @map("city") @db.VarChar(100)
+  phone                String?    @map("phone") @db.VarChar(50)
+  birthDate            String?    @map("birth_date") @db.VarChar(30)
+  defaultPublicKeyJwk  Json?      @map("default_public_key_jwk")
+  isDeleted            Boolean    @default(false) @map("is_deleted")
+  deletedAt            DateTime?  @map("deleted_at") @db.Timestamptz
+  passwordResetToken   String?    @map("password_reset_token") @db.VarChar(255)
+  passwordResetExpiresAt DateTime? @map("password_reset_expires_at") @db.Timestamptz
+  isTwoFactorEnabled   Boolean    @default(false) @map("is_two_factor_enabled")
+  twoFactorSecret      String?    @map("two_factor_secret") @db.VarChar(255)
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime   @default(now()) @map("updated_at") @db.Timestamptz
+  contracts            Contract[]
+}
+
+model Contract {
+  id                    String              @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  parentContractId      String?             @map("parent_contract_id") @db.Uuid
+  parentContract        Contract?           @relation("AddendumToParent", fields: [parentContractId], references: [id], onDelete: Restrict)
+  childContracts        Contract[]          @relation("AddendumToParent")
+  issuerId              String              @map("issuer_id") @db.Uuid
+  issuer                User                @relation(fields: [issuerId], references: [id], onDelete: Restrict)
+  title                 String              @db.VarChar(255)
+  category              String              @db.VarChar(64)
+  status                ContractStatus      @default(DRAFT)
+  canonicalHashSha256   String?             @unique @map("canonical_hash_sha256") @db.Char(64)
+  canonicalPayload      Json                @map("canonical_payload")
+  verificationPinHash   String              @map("verification_pin_hash") @db.VarChar(255)
+  pdfStorageKey         String?             @map("pdf_storage_key") @db.VarChar(512)
+  pdfBinarySha256       String?             @map("pdf_binary_sha256") @db.Char(64)
+  rfc3161Token          Bytes?              @map("rfc3161_token")
+  createdAtUtc          DateTime            @default(now()) @map("created_at_utc") @db.Timestamptz
+  expiresAtUtc          DateTime            @map("expires_at_utc") @db.Timestamptz
+  fullySignedAtUtc      DateTime?           @map("fully_signed_at_utc") @db.Timestamptz
+  
+  parties               ContractParty[]
+  signatures            ContractSignature[]
+  milestones            ContractMilestone[]
+
+  @@index([canonicalHashSha256])
+  @@index([status])
+}
+
+model ContractParty {
+  id                      String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  contractId              String            @map("contract_id") @db.Uuid
+  contract                Contract          @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  role                    PartyRole
+  legalName               String            @map("legal_name") @db.VarChar(255)
+  email                   String            @db.VarChar(255)
+  taxIdentifier           String            @map("tax_identifier") @db.VarChar(64)
+  publicKeyJwk            Json              @map("public_key_jwk")
+  invitationToken         String?           @unique @map("invitation_token") @db.VarChar(255)
+  invitationTokenExpiresAt DateTime?        @map("invitation_token_expires_at") @db.Timestamptz
+  createdAt               DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  
+  signature               ContractSignature?
+
+  @@unique([contractId, role])
+}
+
+model ContractSignature {
+  id                  String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  contractId          String        @map("contract_id") @db.Uuid
+  contract            Contract      @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  partyId             String        @unique @map("party_id") @db.Uuid
+  party               ContractParty @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  signatureAlgorithm  String        @map("signature_algorithm") @db.VarChar(32)
+  signatureBase64     String        @map("signature_base64") @db.Text
+  signedAtUtc         DateTime      @default(now()) @map("signed_at_utc") @db.Timestamptz
+  ipHash              String        @map("ip_hash") @db.Char(64)
+  userAgent           String        @map("user_agent") @db.Text
+
+  @@unique([contractId, partyId])
+}
+
+model ContractMilestone {
+  id                      String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  contractId              String    @map("contract_id") @db.Uuid
+  contract                Contract  @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  title                   String    @db.VarChar(255)
+  description             String    @db.Text
+  deliverableCriteria     String    @map("deliverable_criteria") @db.Text
+  amountCents             BigInt    @map("amount_cents")
+  currency                String    @default("USD") @db.Char(3)
+  estimatedDueDate        DateTime  @map("estimated_due_date") @db.Timestamptz
+  isAccepted              Boolean   @default(false) @map("is_accepted")
+  acceptedAtUtc           DateTime? @map("accepted_at_utc") @db.Timestamptz
+  clientSignOffSignature  String?   @map("client_sign_off_signature") @db.Text
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz
+}
