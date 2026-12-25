@@ -1,0 +1,34 @@
+{
+  "name": "intelli-contracts-monorepo",
+  "version": "0.33.0",
+  "private": true,
+  "description": "IntelliContracts Fullstack Monorepo",
+  "workspaces": [
+    "packages/*",
+    "intellicontracts-api",
+    "intellicontracts-web"
+  ],
+  "scripts": {
+    "dev": "bun scripts/dev-up.ts",
+    "build": "bun --cwd packages/schemas build && bun --cwd intellicontracts-api build && bun --cwd intellicontracts-web build",
+    "test": "bun --cwd intellicontracts-api test",
+    "test:qa": "pwsh -File ./scripts/qa-manual-curl.ps1",
+    "test:load": "bun scripts/load-test.ts",
+    "audit:secrets": "bun scripts/audit-secrets.ts",
+    "lint": "bun --cwd intellicontracts-api lint && bun --cwd intellicontracts-web lint",
+    "db:push": "bun --cwd intellicontracts-api db:push",
+    "db:seed": "bun --cwd intellicontracts-api db:seed",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down"
+  },
+  "overrides": {
+    "multer": "^2.3.0",
+    "mysql2": "^3.24.4",
+    "deepmerge-ts": "^8.0.2"
+  },
+  "resolutions": {
+    "multer": "^2.3.0",
+    "mysql2": "^3.24.4",
+    "deepmerge-ts": "^8.0.2"
+  }
+}
